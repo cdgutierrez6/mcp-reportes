@@ -1,0 +1,179 @@
+{
+  "name": "📧 mcp-reportes — Cold Email Agencias",
+  "nodes": [
+    {
+      "id": "trigger-01",
+      "name": "🚀 Iniciar Campaña",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [240, 400],
+      "parameters": {}
+    },
+    {
+      "id": "agencies-02",
+      "name": "📋 Agencias Objetivo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 400],
+      "parameters": {
+        "jsCode": "// ✏️ EDITAR: reemplaza estos datos con agencias reales\n// Fuentes para conseguir emails: LinkedIn Sales Navigator, Apollo.io, Hunter.io\nreturn [\n  {\n    json: {\n      id: 1,\n      agency_name: 'Agencia Digital Bogotá',\n      contact_name: 'Luis',\n      email: 'luis@agencia-bogota.co',\n      website: 'agencia-bogota.co',\n      city: 'Bogotá',\n      approx_clients: 15\n    }\n  },\n  {\n    json: {\n      id: 2,\n      agency_name: 'Marketing Lab Colombia',\n      contact_name: 'María',\n      email: 'maria@marketinglab.co',\n      website: 'marketinglab.co',\n      city: 'Medellín',\n      approx_clients: 22\n    }\n  },\n  {\n    json: {\n      id: 3,\n      agency_name: 'Pixel Media',\n      contact_name: 'Carlos',\n      email: 'carlos@pixelmedia.co',\n      website: 'pixelmedia.co',\n      city: 'Bogotá',\n      approx_clients: 18\n    }\n  },\n  {\n    json: {\n      id: 4,\n      agency_name: 'Digital Cali',\n      contact_name: 'Ana',\n      email: 'ana@digitalcali.co',\n      website: 'digitalcali.co',\n      city: 'Cali',\n      approx_clients: 12\n    }\n  },\n  {\n    json: {\n      id: 5,\n      agency_name: 'Growth Agency MDE',\n      contact_name: 'Juan',\n      email: 'juan@growthagency.co',\n      website: 'growthagency.co',\n      city: 'Medellín',\n      approx_clients: 20\n    }\n  }\n];"
+      }
+    },
+    {
+      "id": "split-03",
+      "name": "🔄 Una a Una",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [680, 400],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "prompt-04",
+      "name": "✍️ Preparar Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 400],
+      "parameters": {
+        "jsCode": "const a = $input.first().json;\nconst hours = Math.round(a.approx_clients * 2.5);\n\nconst userPrompt = `Eres un experto en ventas B2B consultivo para agencias de marketing digital en Colombia y LatAm.\\n\\nEscribe un cold email CORTO (máximo 130 palabras) en español para:\\n\\nAgencia: ${a.agency_name}\\nContacto: ${a.contact_name}\\nCiudad: ${a.city}\\nWebsite: ${a.website}\\nClientes aprox: ${a.approx_clients}\\n\\nPRODUCTO A OFRECER:\\n- Herramienta que genera reportes de GA4 + Google Ads + Meta Ads automáticamente en 5 minutos\\n- Sin trabajo manual, conectado directamente a las APIs de Google y Meta con IA\\n- Alternativa a AgencyAnalytics (que subió precios en mayo 2025)\\n- Con ${a.approx_clients} clientes, ${a.agency_name} probablemente gasta ~${hours}h/mes solo en reportes\\n\\nREGLAS ABSOLUTAS:\\n1. Primera oración: algo específico de ${a.agency_name} o de ${a.city} que demuestre que NO es un blast masivo\\n2. Menciona las ~${hours} horas/mes perdidas en reportes (dato concreto)\\n3. NO menciones precio\\n4. CTA único: responder 'sí' para ver una demo de 15 minutos\\n5. Firma: Daniel G. | EfiziAI\\n6. Sin 'espero estés bien' ni saludos genéricos\\n7. Tono: directo, colega a colega, no vendedor corporativo\\n\\nResponde con este formato EXACTO (respeta los separadores):\\nASUNTO: [asunto del email]\\n---\\n[cuerpo del email, sin markdown, texto plano]`;\n\nreturn [{ json: { ...a, userPrompt, hours } }];"
+      }
+    },
+    {
+      "id": "claude-05",
+      "name": "🤖 Claude — Generar Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1120, 400],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"claude-haiku-4-5-20251001\",\n  \"max_tokens\": 600,\n  \"messages\": [\n    { \"role\": \"user\", \"content\": {{ JSON.stringify($json.userPrompt) }} }\n  ]\n}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "anthropic-header-cred",
+          "name": "Anthropic"
+        }
+      }
+    },
+    {
+      "id": "parse-06",
+      "name": "📌 Extraer Asunto y Cuerpo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1340, 400],
+      "parameters": {
+        "jsCode": "const resp = $input.first().json;\nconst prev = $('✍️ Preparar Prompt').first().json;\n\nconst text = resp.content[0].text;\nconst parts = text.split('---');\n\nlet subject = `${prev.agency_name} — ¿cuántas horas al mes en reportes de GA4?`;\nlet body = text;\n\nif (parts.length >= 2) {\n  const subjectMatch = parts[0].match(/ASUNTO:\\s*(.+)/i);\n  if (subjectMatch) subject = subjectMatch[1].trim();\n  body = parts.slice(1).join('---').trim();\n} else {\n  // Fallback: first line is subject\n  const lines = text.split('\\n');\n  const subjectMatch = lines[0].match(/ASUNTO:\\s*(.+)/i);\n  if (subjectMatch) {\n    subject = subjectMatch[1].trim();\n    body = lines.slice(1).join('\\n').trim();\n  }\n}\n\nreturn [{\n  json: {\n    ...prev,\n    subject,\n    body,\n    sent_at: new Date().toISOString()\n  }\n}];"
+      }
+    },
+    {
+      "id": "gmail-07",
+      "name": "📤 Gmail — Enviar Cold Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [1560, 400],
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {
+          "replyTo": "cdgutierrez6@gmail.com"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "gmail-oauth-cred",
+          "name": "Gmail"
+        }
+      }
+    },
+    {
+      "id": "wait-08",
+      "name": "⏱️ Esperar 45s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1780, 400],
+      "parameters": {
+        "resume": "timeInterval",
+        "unit": "seconds",
+        "value": 45
+      },
+      "webhookId": "wait-cold-email-45s"
+    },
+    {
+      "id": "done-09",
+      "name": "✅ Campaña Completa",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [680, 220],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "🚀 Iniciar Campaña": {
+      "main": [
+        [{ "node": "📋 Agencias Objetivo", "type": "main", "index": 0 }]
+      ]
+    },
+    "📋 Agencias Objetivo": {
+      "main": [
+        [{ "node": "🔄 Una a Una", "type": "main", "index": 0 }]
+      ]
+    },
+    "🔄 Una a Una": {
+      "main": [
+        [{ "node": "✍️ Preparar Prompt", "type": "main", "index": 0 }],
+        [{ "node": "✅ Campaña Completa", "type": "main", "index": 0 }]
+      ]
+    },
+    "✍️ Preparar Prompt": {
+      "main": [
+        [{ "node": "🤖 Claude — Generar Email", "type": "main", "index": 0 }]
+      ]
+    },
+    "🤖 Claude — Generar Email": {
+      "main": [
+        [{ "node": "📌 Extraer Asunto y Cuerpo", "type": "main", "index": 0 }]
+      ]
+    },
+    "📌 Extraer Asunto y Cuerpo": {
+      "main": [
+        [{ "node": "📤 Gmail — Enviar Cold Email", "type": "main", "index": 0 }]
+      ]
+    },
+    "📤 Gmail — Enviar Cold Email": {
+      "main": [
+        [{ "node": "⏱️ Esperar 45s", "type": "main", "index": 0 }]
+      ]
+    },
+    "⏱️ Esperar 45s": {
+      "main": [
+        [{ "node": "🔄 Una a Una", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    { "name": "ventas" },
+    { "name": "mcp-reportes" },
+    { "name": "cold-email" }
+  ],
+  "notes": "SETUP REQUERIDO ANTES DE CORRER:\n1. En n8n → Credentials → New → HTTP Header Auth → Name: 'Anthropic' → Key: x-api-key → Value: [tu ANTHROPIC_API_KEY]\n2. Verificar que la credencial Gmail esté conectada (ya está en n8n.efiziai.com)\n3. En el nodo '📋 Agencias Objetivo' → editar el array con emails reales de agencias\n4. Activar el flow y hacer click en 'Execute Workflow'"
+}

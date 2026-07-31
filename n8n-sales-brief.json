@@ -1,0 +1,151 @@
+{
+  "name": "💼 Sales Brief — Pre-Llamada Cristian",
+  "nodes": [
+    {
+      "id": "webhook-01",
+      "name": "🔔 Lead Listo para Llamada",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 400],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sales-brief",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "sales-brief-v1"
+    },
+    {
+      "id": "parse-02",
+      "name": "📦 Extraer Datos del Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 400],
+      "parameters": {
+        "jsCode": "// Recibe datos del WhatsApp bot o de cualquier otra fuente\nconst body = $input.first().json.body || $input.first().json;\n\nreturn [{\n  json: {\n    company_name:  body.company_name  || 'Empresa sin nombre',\n    contact_name:  body.contact_name  || 'Prospecto',\n    email:         body.email         || '',\n    whatsapp:      body.whatsapp      || '',\n    city:          body.city          || 'Colombia',\n    industry:      body.industry      || 'No especificada',\n    pain_points:   body.pain_points   || [],\n    budget:        body.budget        || 'por confirmar',\n    call_time:     body.call_time     || 'pendiente agendar',\n    chat_history:  body.chat_history  || 'Sin historial disponible',\n    source:        body.source        || 'WhatsApp Bot',\n    products_seen: body.products_seen || []\n  }\n}];"
+      }
+    },
+    {
+      "id": "prompt-03",
+      "name": "✍️ Construir Prompt Brief",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 400],
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\n\nconst prompt = `Eres el asistente de ventas senior de Cristian Gutiérrez, fundador de EfiziAI.\n\nEfiziAI ofrece:\n- AI Automation Agency: proyectos de automatización con IA para PYMEs LatAm ($2.5K–$15K/proyecto)\n- mcp-reportes: reportes automáticos GA4+Google Ads+Meta para agencias ($500/mes)\n- EfiziAI CRM: CRM B2B con IA para agencias latinas ($49–$199/mes)\n- mcp-leads: listas B2B verificadas de Colombia ($35–$99 one-time)\n- ProspectaCol: mismo mcp-leads empaquetado para ventas directas\n\nCristian tiene una llamada en: ${d.call_time}\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nDATO DEL PROSPECTO:\n- Empresa: ${d.company_name}\n- Contacto: ${d.contact_name}\n- Ciudad: ${d.city}\n- Industria: ${d.industry}\n- Presupuesto indicado: ${d.budget}\n- Canal de origen: ${d.source}\n- Dolores mencionados: ${JSON.stringify(d.pain_points)}\n- Productos vistos/mencionados: ${JSON.stringify(d.products_seen)}\n\nCONVERSACIÓN COMPLETA:\n${d.chat_history}\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\nGenera un SALES BRIEF estructurado para que Cristian entre a la llamada preparado. Usa datos reales de la conversación. Si hay poco contexto, deduce con base en industria y ciudad.\n\nFormato EXACTO (respeta los títulos en negrita):\n\n**RESUMEN DEL PROSPECTO**\n[2-3 líneas: empresa, industria, por qué llegaron, urgencia percibida]\n\n**DOLOR PRINCIPAL**\n[El problema específico que expresaron — usa sus palabras si las hay]\n\n**SOLUCIÓN RECOMENDADA**\n[Qué producto de EfiziAI les resuelve ESO específicamente, con precio exacto a proponer]\n\n**3 TALKING POINTS**\n1. [argumento clave 1 — específico a SU caso]\n2. [argumento clave 2 — ROI concreto]\n3. [argumento clave 3 — diferenciador vs competencia]\n\n**OBJECIONES PROBABLES**\n• \"[objeción 1]\" → [cómo manejarla en 1-2 líneas]\n• \"[objeción 2]\" → [cómo manejarla en 1-2 líneas]\n\n**PRECIO A PROPONER**\n[Rango recomendado + justificación según su tamaño y dolor]\n\n**CIERRE SUGERIDO**\n[Qué proponer al final de la llamada — siguiente paso concreto para cerrar]`;\n\nreturn [{ json: { ...d, prompt } }];"
+      }
+    },
+    {
+      "id": "claude-04",
+      "name": "🤖 Claude — Generar Brief",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 400],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"claude-sonnet-4-6\",\n  \"max_tokens\": 1500,\n  \"messages\": [\n    { \"role\": \"user\", \"content\": {{ JSON.stringify($json.prompt) }} }\n  ]\n}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "anthropic-header-cred",
+          "name": "Anthropic"
+        }
+      }
+    },
+    {
+      "id": "extract-05",
+      "name": "📋 Extraer Brief Final",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 400],
+      "parameters": {
+        "jsCode": "const resp = $input.first().json;\nconst data = $('✍️ Construir Prompt Brief').first().json;\n\nconst brief = resp.content[0].text;\n\n// Estimar cuánto vale el deal para incluir en el asunto\nlet dealSize = 'ticket desconocido';\nconst budget = (data.budget || '').toLowerCase();\nif (budget.includes('500') || budget.includes('mensual')) dealSize = '~$500/mes';\nif (budget.includes('2k') || budget.includes('2.5k') || budget.includes('proyecto')) dealSize = '~$2.5K proyecto';\nif (budget.includes('5k') || budget.includes('retainer')) dealSize = '~$5K+';\n\nreturn [{ json: { ...data, brief, dealSize } }];"
+      }
+    },
+    {
+      "id": "gmail-06",
+      "name": "📧 Gmail — Brief a Cristian",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [1340, 400],
+      "parameters": {
+        "sendTo": "cdgutierrez6@gmail.com",
+        "subject": "=💼 SALES BRIEF: {{ $json.company_name }} | {{ $json.dealSize }} | {{ $json.call_time }}",
+        "emailType": "html",
+        "message": "=<!DOCTYPE html><html><head><meta charset='UTF-8'><style>*{box-sizing:border-box}body{font-family:-apple-system,Arial,sans-serif;background:#0d0d0d;margin:0;padding:20px}.card{background:#141414;max-width:680px;margin:0 auto;border-radius:12px;border:1px solid #2a2a2a;overflow:hidden}.header{background:#0d1f0d;border-bottom:1px solid #2d5a2d;padding:20px 24px;display:flex;justify-content:space-between;align-items:center}.header h2{margin:0;color:#5dba5d;font-size:16px;font-weight:700}.header .time{color:#5dba5d;font-size:13px;background:#1a3d1a;border:1px solid #2d5a2d;border-radius:20px;padding:4px 12px}.meta-row{display:flex;gap:10px;padding:14px 24px;border-bottom:1px solid #1e1e1e;flex-wrap:wrap}.meta-chip{background:#1a1a1a;border:1px solid #2a2a2a;border-radius:6px;padding:5px 12px;font-size:12px;color:#c0c0c0}.meta-chip strong{color:#e0e0e0}.brief-body{padding:24px;color:#d0d0d0;font-size:14px;line-height:1.7;white-space:pre-wrap}.brief-body strong{color:#ffffff;display:block;margin-top:16px;margin-bottom:4px;font-size:13px;text-transform:uppercase;letter-spacing:0.5px;color:#5dba5d}.footer{background:#0a0a0a;padding:12px 24px;border-top:1px solid #1e1e1e;font-size:11px;color:#555;display:flex;justify-content:space-between}</style></head><body><div class='card'><div class='header'><h2>💼 Sales Brief — {{ $json.company_name }}</h2><span class='time'>⏰ {{ $json.call_time }}</span></div><div class='meta-row'><span class='meta-chip'>👤 <strong>{{ $json.contact_name }}</strong></span><span class='meta-chip'>🏢 {{ $json.company_name }}</span><span class='meta-chip'>📍 {{ $json.city }}</span><span class='meta-chip'>🏭 {{ $json.industry }}</span><span class='meta-chip'>💰 Budget: {{ $json.budget }}</span><span class='meta-chip'>📲 Fuente: {{ $json.source }}</span></div><div class='brief-body'>{{ $json.brief }}</div><div class='footer'><span>EfiziAI Sales System</span><span>{{ $now.format('DD/MM/YYYY HH:mm') }}</span></div></div></body></html>",
+        "options": {}
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "gmail-oauth-cred",
+          "name": "Gmail"
+        }
+      }
+    },
+    {
+      "id": "respond-07",
+      "name": "↩️ Confirmar Envío",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1560, 400],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"status\": \"ok\", \"message\": \"Sales Brief generado y enviado a Cristian\", \"company\": \"{{ $('📦 Extraer Datos del Lead').first().json.company_name }}\" }"
+      }
+    }
+  ],
+  "connections": {
+    "🔔 Lead Listo para Llamada": {
+      "main": [
+        [{ "node": "📦 Extraer Datos del Lead", "type": "main", "index": 0 }]
+      ]
+    },
+    "📦 Extraer Datos del Lead": {
+      "main": [
+        [{ "node": "✍️ Construir Prompt Brief", "type": "main", "index": 0 }]
+      ]
+    },
+    "✍️ Construir Prompt Brief": {
+      "main": [
+        [{ "node": "🤖 Claude — Generar Brief", "type": "main", "index": 0 }]
+      ]
+    },
+    "🤖 Claude — Generar Brief": {
+      "main": [
+        [{ "node": "📋 Extraer Brief Final", "type": "main", "index": 0 }]
+      ]
+    },
+    "📋 Extraer Brief Final": {
+      "main": [
+        [{ "node": "📧 Gmail — Brief a Cristian", "type": "main", "index": 0 }]
+      ]
+    },
+    "📧 Gmail — Brief a Cristian": {
+      "main": [
+        [{ "node": "↩️ Confirmar Envío", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    { "name": "ventas" },
+    { "name": "sales-brief" },
+    { "name": "cristian" }
+  ],
+  "notes": "WEBHOOK URL (una vez activo): https://n8n.efiziai.com/webhook/sales-brief\n\nCuando el WhatsApp bot califica un lead con ticket >= $500, envía POST a esa URL con:\n{\n  'company_name': 'Nombre empresa',\n  'contact_name': 'Nombre contacto',\n  'email': 'email@empresa.com',\n  'whatsapp': '+57...',\n  'city': 'Bogotá',\n  'industry': 'marketing digital',\n  'pain_points': ['reportes manuales', 'falta de leads'],\n  'budget': '$500/mes',\n  'call_time': 'Hoy 4pm',\n  'chat_history': '[texto completo del chat WhatsApp]',\n  'source': 'WhatsApp Bot'\n}\n\nCristian recibe el brief en cdgutierrez6@gmail.com antes de la llamada."
+}

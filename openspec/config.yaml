@@ -1,0 +1,8 @@
+# OpenSpec project config
+# 'context' is injected into all artifact instructions (propose/specs/design/tasks).
+schema: spec-driven
+context: |
+  Servidor MCP (Python) para generacion automatica de reportes de marketing digital para agencias.
+  Consolida datos de GA4, Google Ads y Meta Ads (Facebook + Instagram).
+  Stack: mcp SDK, google-ads, google-analytics-data, google-auth, facebook-business, pandas, openpyxl. Incluye flujos n8n.
+  Estructura: server.py, tools/, utils/. Constraint: manejar OAuth/credenciales via .env, nunca en codigo.
